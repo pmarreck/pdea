@@ -33,6 +33,12 @@ specification files themselves are kept as given.
   bignum for the mantissas.
 - **This core has its own repository** (this one), consumed by the Elm
   fork as a pinned flake input.
+- **Consider Rust's own proof tooling before Lean 4.** "Rust has some proof
+  tooling of its own now; that might help without having to reach for Lean
+  4." Evaluate verifiers that check the Rust code itself (for example Verus,
+  Kani, Creusot, Prusti) against proving a Lean model tied to the Rust by
+  differential testing, and recommend one with evidence.
+- **Experiment with Exact(64) and Exact(128)** before freezing the layout.
 
 ## Leaning, to confirm
 

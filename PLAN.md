@@ -30,4 +30,5 @@ The specification is in `docs/spec/`; owner decisions amending it are in `docs/p
 
 ## Proofs
 
-- [ ] Lean 4 proofs of normalization uniqueness, each operation against rational arithmetic, rounding bounds and monotone budget acceptance; the Rust tied to them by differential testing
+- [ ] Choose the proof approach: Rust verification tools that check the code itself (Verus, Kani, Creusot, Prusti) or Lean 4 with differential testing; the owner suggests trying Rust's own tooling first (owner 2026-11-27 23:45)
+- [ ] Prove normalization uniqueness, each operation against rational arithmetic, rounding bounds and monotone budget acceptance with the chosen tooling

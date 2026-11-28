@@ -1,16 +1,22 @@
-//! Experimental packed exact rationals.
+//! Packed exact rationals.
 //!
-//! The field layout is a measurement vehicle for Exact(64) and Exact(128).
-//! It is not a frozen ABI, wire format, or default policy.
+//! `exact128-e8` is the default profile. `exact128-e12` is the other
+//! compile-time build. Exact(64) is still unfrozen. Phase A of the Elm
+//! bridge uses the canonical record in [`abi`], not the packed word.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod abi;
+mod approx;
+mod binary64;
+mod decimal;
 mod exact;
 mod nat;
 mod parts;
 #[cfg(test)]
 mod tests;
+mod total;
 mod word;
 
 pub use exact::{Exact, Layout};
@@ -44,6 +50,10 @@ pub fn selftest() -> u32 {
     step += 1;
     if !check_profile::<u128, 12, 7>() {
         return step;
+    }
+    // 5: the phase-A scratch ABI, same bytes the Elm kernel will see.
+    if !abi::probe() {
+        return 5;
     }
     0
 }
@@ -82,13 +92,27 @@ where
         return false;
     };
     // 0.1 + 0.2 = 0.3 = (3, 5, −1)
-    if sum.parts() != Ok(Parts { negative: false, n: 3, d: 5, e: -1 }) {
+    if sum.parts()
+        != Ok(Parts {
+            negative: false,
+            n: 3,
+            d: 5,
+            e: -1,
+        })
+    {
         return false;
     }
     let Ok(twelve) = Exact::<W, EXP, LEN>::from_i128(12) else {
         return false;
     };
-    if twelve.parts() != Ok(Parts { negative: false, n: 3, d: 1, e: 2 }) {
+    if twelve.parts()
+        != Ok(Parts {
+            negative: false,
+            n: 3,
+            d: 1,
+            e: 2,
+        })
+    {
         return false;
     }
     if Exact::<W, EXP, LEN>::from_ratio_i128(1, 0) != Err(Error::DivisionByZero) {
@@ -109,7 +133,9 @@ where
     let too_wide = (1u128 << layout.max_component_bits) - 1;
     // One extra significant bit on an odd numerator cannot pack.
     let wider = (too_wide << 1) | 1;
-    if wider <= u128::MAX && Exact::<W, EXP, LEN>::try_from_parts(false, wider, 1, 0) != Err(Error::DoesNotFit) {
+    if wider <= u128::MAX
+        && Exact::<W, EXP, LEN>::try_from_parts(false, wider, 1, 0) != Err(Error::DoesNotFit)
+    {
         return false;
     }
     true

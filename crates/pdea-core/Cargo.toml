@@ -5,4 +5,9 @@ edition.workspace = true
 publish.workspace = true
 description = "Experimental packed exact rational arithmetic"
 
+[features]
+default = ["profile-e8"]
+profile-e8 = []
+profile-e12 = []
+
 [dependencies]

@@ -29,7 +29,12 @@ pub struct Parts {
 }
 
 impl Parts {
-    pub const ZERO: Self = Self { negative: false, n: 0, d: 1, e: 0 };
+    pub const ZERO: Self = Self {
+        negative: false,
+        n: 0,
+        d: 1,
+        e: 0,
+    };
 
     pub fn is_zero(self) -> bool {
         self.n == 0
@@ -44,11 +49,19 @@ pub struct Limits {
 }
 
 pub fn middle_len(bit_len: u32) -> u32 {
-    if bit_len <= 1 { 0 } else { bit_len - 2 }
+    if bit_len <= 1 {
+        0
+    } else {
+        bit_len - 2
+    }
 }
 
 pub fn bit_len_u128(v: u128) -> u32 {
-    if v == 0 { 0 } else { 128 - v.leading_zeros() }
+    if v == 0 {
+        0
+    } else {
+        128 - v.leading_zeros()
+    }
 }
 
 pub fn from_i128(n: i128, limits: Limits) -> Result<Parts, Error> {
@@ -213,23 +226,33 @@ fn add_wide(
 ) -> Result<Parts, Error> {
     let term_a = mul_shl_nat(a.n, u, shift_a)?;
     let term_b = mul_shl_nat(b.n, v, shift_b)?;
-    let d = Nat::from_u128(a.d).mul(&Nat::from_u128(u)).ok_or(Error::ScratchExceeded)?;
+    let d = Nat::from_u128(a.d)
+        .mul(&Nat::from_u128(u))
+        .ok_or(Error::ScratchExceeded)?;
     let (negative, n) = combine_nat(a.negative, term_a, b.negative, term_b)?;
     normalize_nat(negative, n, d, e, limits)
 }
 
-fn normalize_nat(
-    negative: bool,
-    mut n: Nat,
-    mut d: Nat,
-    mut e: i32,
-    limits: Limits,
-) -> Result<Parts, Error> {
+/// Canonical `(n, d, e)` before the profile's fit check. `n` is zero only
+/// for canonical zero.
+pub struct Reduced {
+    pub negative: bool,
+    pub n: Nat,
+    pub d: Nat,
+    pub e: i32,
+}
+
+pub fn reduce_wide(negative: bool, mut n: Nat, mut d: Nat, mut e: i32) -> Result<Reduced, Error> {
     if d.is_zero() {
         return Err(Error::Invalid);
     }
     if n.is_zero() {
-        return Ok(Parts::ZERO);
+        return Ok(Reduced {
+            negative: false,
+            n,
+            d: Nat::from_u64(1),
+            e: 0,
+        });
     }
     let zeros_n = n.ctz();
     let zeros_d = d.ctz();
@@ -242,9 +265,28 @@ fn normalize_nat(
     let g = Nat::gcd(n, d).ok_or(Error::ScratchExceeded)?;
     n = n.div_exact(&g).ok_or(Error::ScratchExceeded)?;
     d = d.div_exact(&g).ok_or(Error::ScratchExceeded)?;
-    let n128 = n.to_u128().ok_or(Error::DoesNotFit)?;
-    let d128 = d.to_u128().ok_or(Error::DoesNotFit)?;
-    accept(negative, n128, d128, e, limits)
+    Ok(Reduced {
+        negative: negative && !n.is_zero(),
+        n,
+        d,
+        e,
+    })
+}
+
+pub(crate) fn normalize_nat(
+    negative: bool,
+    n: Nat,
+    d: Nat,
+    e: i32,
+    limits: Limits,
+) -> Result<Parts, Error> {
+    let reduced = reduce_wide(negative, n, d, e)?;
+    if reduced.n.is_zero() {
+        return Ok(Parts::ZERO);
+    }
+    let n128 = reduced.n.to_u128().ok_or(Error::DoesNotFit)?;
+    let d128 = reduced.d.to_u128().ok_or(Error::DoesNotFit)?;
+    accept(reduced.negative, n128, d128, reduced.e, limits)
 }
 
 fn combine_u128(sign_a: bool, a: u128, sign_b: bool, b: u128) -> Option<(bool, u128)> {
@@ -352,29 +394,75 @@ mod tests {
     use super::*;
 
     fn wide_limits() -> Limits {
-        Limits { exp_min: -2048, exp_max: 2047, payload_bits: 101 }
+        Limits {
+            exp_min: -2048,
+            exp_max: 2047,
+            payload_bits: 101,
+        }
     }
 
     #[test]
     fn known_rationals_and_the_wide_sum_that_does_not_fit() {
         let limits = wide_limits();
         let tenth = from_i128_ratio(1, 10, limits).unwrap();
-        assert_eq!(tenth, Parts { negative: false, n: 1, d: 5, e: -1 });
+        assert_eq!(
+            tenth,
+            Parts {
+                negative: false,
+                n: 1,
+                d: 5,
+                e: -1
+            }
+        );
         let sum = add(&tenth, &from_i128_ratio(1, 5, limits).unwrap(), limits).unwrap();
-        assert_eq!(sum, Parts { negative: false, n: 3, d: 5, e: -1 });
-        let huge = Parts { negative: false, n: 1, d: 1, e: 200 };
+        assert_eq!(
+            sum,
+            Parts {
+                negative: false,
+                n: 3,
+                d: 5,
+                e: -1
+            }
+        );
+        let huge = Parts {
+            negative: false,
+            n: 1,
+            d: 1,
+            e: 200,
+        };
         let one = from_i128(1, limits).unwrap();
         assert_eq!(add(&huge, &one, limits), Err(Error::DoesNotFit));
         let doubled = add(&huge, &huge, limits).unwrap();
-        assert_eq!(doubled, Parts { negative: false, n: 1, d: 1, e: 201 });
+        assert_eq!(
+            doubled,
+            Parts {
+                negative: false,
+                n: 1,
+                d: 1,
+                e: 201
+            }
+        );
     }
 
     #[test]
     fn cancellation_of_a_shared_large_denominator() {
         let limits = wide_limits();
         let p = (1u128 << 70) + 1;
-        let low = Parts { negative: false, n: 1, d: p, e: 0 };
-        let high = Parts { negative: false, n: 1, d: p, e: 70 };
-        assert_eq!(add(&low, &high, limits).unwrap(), from_i128(1, limits).unwrap());
+        let low = Parts {
+            negative: false,
+            n: 1,
+            d: p,
+            e: 0,
+        };
+        let high = Parts {
+            negative: false,
+            n: 1,
+            d: p,
+            e: 70,
+        };
+        assert_eq!(
+            add(&low, &high, limits).unwrap(),
+            from_i128(1, limits).unwrap()
+        );
     }
 }

@@ -3,9 +3,9 @@
 //! Both the numerator and the denominator are odd, so each trailing 1 is
 //! omitted. Each also has a leading 1, omitted the same way, except the
 //! number 1 whose only bit is that shared 1. The length fields are what
-//! make those omitted bits recoverable. This is an experiment, not a frozen
-//! layout: [`Exact`] is generic over the exponent width and the length-field
-//! width so the candidates can be measured against each other.
+//! make those omitted bits recoverable. `exact128-e8` is the frozen default
+//! profile. [`Exact`] stays generic so `exact128-e12` can be built from the
+//! same fields. Exact(64) is still unfrozen.
 
 use crate::nat::Nat;
 use crate::parts::{self, Error, Limits, Parts};
@@ -44,21 +44,36 @@ impl<W: Word, const EXP: u32, const LEN: u32> Exact<W, EXP, LEN> {
     }
 
     pub const fn layout() -> Layout {
-        assert!(EXP >= 2 && EXP <= 20, "exponent field width is outside the experiment");
-        assert!(LEN >= 2 && LEN <= 14, "length field width is outside the experiment");
-        assert!(W::BITS == 64 || W::BITS == 128, "only 64-bit and 128-bit words");
+        assert!(
+            EXP >= 2 && EXP <= 20,
+            "exponent field width is outside the experiment"
+        );
+        assert!(
+            LEN >= 2 && LEN <= 14,
+            "length field width is outside the experiment"
+        );
+        assert!(
+            W::BITS == 64 || W::BITS == 128,
+            "only 64-bit and 128-bit words"
+        );
         assert!(1 + EXP + 2 * LEN < W::BITS, "fields do not fit in the word");
         let payload_bits = W::BITS - 1 - EXP - 2 * LEN;
         let max_component_bits = payload_bits + 2;
         let field_max = (1u32 << LEN) - 1;
-        assert!(max_component_bits <= field_max, "length field cannot name the longest component");
+        assert!(
+            max_component_bits <= field_max,
+            "length field cannot name the longest component"
+        );
         assert!(max_component_bits < 128, "a component must fit in u128");
         // Worst shifted sum: two components times a cross factor, plus the
         // full exponent span, plus a few bits of carry. The stack buffer is
         // 72 limbs (4608 bits).
         let span = (1u32 << (EXP - 1)) * 2 - 1;
         let worst = max_component_bits * 2 + span + 8;
-        assert!(worst <= 72 * 64, "intermediate buffer is smaller than this profile");
+        assert!(
+            worst <= 72 * 64,
+            "intermediate buffer is smaller than this profile"
+        );
         let bias = 1i32 << (EXP - 1);
         Layout {
             width: W::BITS,
@@ -163,7 +178,12 @@ impl<W: Word, const EXP: u32, const LEN: u32> Exact<W, EXP, LEN> {
     pub fn write_min_fraction(out: &mut [u8]) -> Option<usize> {
         let layout = Self::layout();
         let mut cursor = Cursor { data: out, pos: 0 };
-        write!(cursor, "2^{}/(2^{}-1)", layout.exp_min, layout.max_component_bits).ok()?;
+        write!(
+            cursor,
+            "2^{}/(2^{}-1)",
+            layout.exp_min, layout.max_component_bits
+        )
+        .ok()?;
         Some(cursor.pos)
     }
 
@@ -230,7 +250,11 @@ impl<W: Word, const EXP: u32, const LEN: u32> Exact<W, EXP, LEN> {
 
     fn limits() -> Limits {
         let layout = Self::layout();
-        Limits { exp_min: layout.exp_min, exp_max: layout.exp_max, payload_bits: layout.payload_bits }
+        Limits {
+            exp_min: layout.exp_min,
+            exp_max: layout.exp_max,
+            payload_bits: layout.payload_bits,
+        }
     }
 
     fn pack(parts: Parts) -> Result<Self, Error> {
@@ -243,7 +267,8 @@ impl<W: Word, const EXP: u32, const LEN: u32> Exact<W, EXP, LEN> {
         }
         let (n_len, n_mid) = split_odd(parts.n).ok_or(Error::Invalid)?;
         let (d_len, d_mid) = split_odd(parts.d).ok_or(Error::Invalid)?;
-        let bits = encode_fields::<W, EXP, LEN>(parts.negative, n_len, n_mid, d_len, d_mid, parts.e)?;
+        let bits =
+            encode_fields::<W, EXP, LEN>(parts.negative, n_len, n_mid, d_len, d_mid, parts.e)?;
         Ok(Self { bits })
     }
 
@@ -270,7 +295,11 @@ impl<W: Word, const EXP: u32, const LEN: u32> Exact<W, EXP, LEN> {
             return Err(Error::Invalid);
         }
         let n_mid = payload & mask(n_mid_len);
-        let d_mid = if n_mid_len >= 128 { 0 } else { (payload >> n_mid_len) & mask(d_mid_len) };
+        let d_mid = if n_mid_len >= 128 {
+            0
+        } else {
+            (payload >> n_mid_len) & mask(d_mid_len)
+        };
         let used = n_mid_len + d_mid_len;
         if used < 128 && (payload >> used) != 0 {
             return Err(Error::Invalid);
@@ -281,7 +310,12 @@ impl<W: Word, const EXP: u32, const LEN: u32> Exact<W, EXP, LEN> {
             return Err(Error::Invalid);
         }
         let e = (exp_field as i32) - (1i32 << (EXP - 1));
-        Ok(Parts { negative: sign == 1, n, d, e })
+        Ok(Parts {
+            negative: sign == 1,
+            n,
+            d,
+            e,
+        })
     }
 }
 
@@ -294,7 +328,11 @@ fn encode_fields<W: Word, const EXP: u32, const LEN: u32>(
     e: i32,
 ) -> Result<W, Error> {
     let layout = Exact::<W, EXP, LEN>::layout();
-    if n_len == 0 || d_len == 0 || n_len > layout.max_component_bits || d_len > layout.max_component_bits {
+    if n_len == 0
+        || d_len == 0
+        || n_len > layout.max_component_bits
+        || d_len > layout.max_component_bits
+    {
         return Err(Error::DoesNotFit);
     }
     let n_mid_len = parts::middle_len(n_len);
@@ -308,13 +346,21 @@ fn encode_fields<W: Word, const EXP: u32, const LEN: u32>(
     if d_mid_len < 128 && d_mid >= 1u128 << d_mid_len {
         return Err(Error::Invalid);
     }
-    let payload = if n_mid_len >= 128 { n_mid } else { (d_mid << n_mid_len) | n_mid };
+    let payload = if n_mid_len >= 128 {
+        n_mid
+    } else {
+        (d_mid << n_mid_len) | n_mid
+    };
     let bias = 1i32 << (EXP - 1);
     let mut bits = W::zero();
     bits = bits.insert(0, layout.payload_bits, payload);
     bits = bits.insert(layout.payload_bits, LEN, u128::from(d_len));
     bits = bits.insert(layout.payload_bits + LEN, LEN, u128::from(n_len));
-    bits = bits.insert(layout.payload_bits + 2 * LEN, EXP, u128::from((e + bias) as u32));
+    bits = bits.insert(
+        layout.payload_bits + 2 * LEN,
+        EXP,
+        u128::from((e + bias) as u32),
+    );
     if negative {
         bits = bits.insert(W::BITS - 1, 1, 1);
     }
@@ -371,7 +417,11 @@ fn rand_bits(seed: &mut u64, width: u32) -> u128 {
     while left > 0 {
         *seed = xorshift(*seed);
         let take = left.min(64);
-        let piece = if take == 64 { *seed as u128 } else { (*seed as u128) & mask(take) };
+        let piece = if take == 64 {
+            *seed as u128
+        } else {
+            (*seed as u128) & mask(take)
+        };
         out = (out << take) | piece;
         left -= take;
     }

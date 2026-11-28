@@ -9,5 +9,10 @@ description = "wasm32-unknown-unknown exports for the PDEA packing experiment"
 crate-type = ["cdylib"]
 name = "pdea"
 
+[features]
+default = ["profile-e8"]
+profile-e8 = ["pdea-core/profile-e8"]
+profile-e12 = ["pdea-core/profile-e12"]
+
 [dependencies]
-pdea-core = { path = "../pdea-core" }
+pdea-core = { path = "../pdea-core", default-features = false }

@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/pdea-core", "crates/pdea-cli", "crates/pdea-wasm"]
+default-members = ["crates/pdea-core", "crates/pdea-cli"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+overflow-checks = true
+
+[profile.bench]
+inherits = "release"

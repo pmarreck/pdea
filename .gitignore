@@ -8,3 +8,5 @@ inbox
 /target/
 result
 result-*
+.nix-out/
+bin/

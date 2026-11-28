@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Build the native CLI and the wasm32-unknown-unknown module with Nix,
+# then publish the CLI where the host platform will find it.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=macos ;;
+  *) echo "unsupported operating system $(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=amd64 ;;
+  aarch64 | arm64) arch=arm64 ;;
+  *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;;
+esac
+pf="${os}-${arch}"
+
+nix build -L .#pdea --out-link .nix-out/pdea
+mkdir -p "bin/${pf}"
+ln -sfn "../../.nix-out/pdea/bin/pdea" "bin/${pf}/pdea"
+test -x "bin/${pf}/pdea"
+test -f .nix-out/pdea/lib/pdea.wasm
+echo "built ${pf}: bin/${pf}/pdea and .nix-out/pdea/lib/pdea.wasm"

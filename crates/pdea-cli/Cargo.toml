@@ -1,0 +1,13 @@
+[package]
+name = "pdea-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Bounds report and benchmarks for the PDEA packing experiment"
+
+[[bin]]
+name = "pdea"
+path = "src/main.rs"
+
+[dependencies]
+pdea-core = { path = "../pdea-core" }

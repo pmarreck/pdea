@@ -1,0 +1,8 @@
+[package]
+name = "pdea-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Experimental packed exact rational arithmetic"
+
+[dependencies]

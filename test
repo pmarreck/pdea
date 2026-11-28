@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Run the Nix check: native tests, the wasm32 module, and its self-test.
+set -euo pipefail
+cd "$(dirname "$0")"
+system="$(nix eval --raw --impure --expr 'builtins.currentSystem')"
+nix build -L ".#checks.${system}.pdea" --no-link --print-build-logs
+echo "pdea checks passed on ${system}"

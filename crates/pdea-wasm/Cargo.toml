@@ -1,0 +1,13 @@
+[package]
+name = "pdea-wasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "wasm32-unknown-unknown exports for the PDEA packing experiment"
+
+[lib]
+crate-type = ["cdylib"]
+name = "pdea"
+
+[dependencies]
+pdea-core = { path = "../pdea-core" }

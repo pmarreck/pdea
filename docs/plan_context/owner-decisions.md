@@ -56,10 +56,26 @@ specification files themselves are kept as given.
   measure 64 against 128 before freezing it. The spec allows such a packed
   layout as a distinct, versioned budget profile (section 3.1).
 
+## Measured 2026-11-28, layout still open
+
+Four candidate words were implemented and timed. The write-up is
+[exact-64-128-experiment.md](exact-64-128-experiment.md). Short version:
+a 64-bit word balances at about 7 decimal digits per component (one-sided
+maximum 45 or 46 bits); a 128-bit word balances at about 16 digits
+(one-sided maximum 103 or 107 bits). On a Threadripper 3990X the small
+operations landed near 90–160 ns natively and near 230–450 ns under
+Wasmtime 50, with no stable extra penalty for the 128-bit word on those
+inputs. `1/10^k` fits through k=19 in both 64-bit profiles and through
+k=46 in exact128-e8. Overflow in this experiment returns `DoesNotFit`.
+Saturation to ±MAX and ±MIN is still an open policy. The smoke WASM
+exports are a build check. The Elm ABI is still ahead.
+
 ## Open questions for the owner
 
 - The exact packed layout per width: exponent width, how the
   numerator/denominator split is encoded, and the resulting MAX and MIN.
+  One measured candidate is in
+  [exact-64-128-experiment.md](exact-64-128-experiment.md). Choosing it is still open.
 - Whether fixed-width profiles replace the spec's logical budget or sit
   beside it as another profile kind.
 - The default overflow policy for each profile (typed error, symbolic

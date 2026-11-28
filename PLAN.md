@@ -10,6 +10,7 @@ The specification is in `docs/spec/`; owner decisions amending it are in `docs/p
 
 ## M0: freeze semantics and golden vectors (spec section 12)
 
+- [ ] Experiment with Exact(64) and Exact(128) packed forms before freezing the layout: what each can represent (MAX, MIN, how numerator and denominator share the mantissa) and how fast each is natively and in WASM (owner request 2026-11-27 23:40; context: docs/plan_context/owner-decisions.md)
 - [ ] Write the amended specification: total policies, saturation to ±MAX and ±MIN, best rational approximation inside the range, and the packed fixed-width profiles (context: docs/plan_context/owner-decisions.md)
 - [ ] Golden vectors for canonical normalization, bit cost, parsing and exceptional states, checked against an independent rational implementation (spec section 13)
 

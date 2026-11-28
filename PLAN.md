@@ -6,7 +6,7 @@ The specification is in `docs/spec/`; owner decisions amending it are in `docs/p
 ## Foundation
 
 - [x] Pinned Nix flake with the Rust toolchain and the wasm32-unknown-unknown target; `nix build` builds the native crate and the WASM module; one `./test` entry point running every check (done 2026-11-28 00:32 EST; commit 8e1ae14)
-- [ ] Mechatron Prime CI targets once a GitHub repository exists (owner to decide public or private)
+- [x] Mechatron Prime CI targets once a GitHub repository exists (owner to decide public or private). Answer: public at github.com/pmarreck/pdea, same visibility as the Elm client; CI builds checks.x86_64-linux.pdea and the badge is passing. The flake does not yet list the other four platforms (context: .mechatron-prime/targets; done 2026-11-28 09:54 EST; commit f870711)
 
 ## M0: freeze semantics and golden vectors (spec section 12)
 

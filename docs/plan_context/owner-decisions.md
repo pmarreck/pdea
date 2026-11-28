@@ -77,6 +77,9 @@ specification files themselves are kept as given.
   checked.
 - **Phase-A ABI version 2** is the 40-byte canonical record, shared by both
   profiles. The contract is [phase-a-abi.md](phase-a-abi.md).
+- **The GitHub repository is public.** `pmarreck/pdea`, branch `yolo`.
+  Mechatron Prime builds `checks.x86_64-linux.pdea`. The flake does not
+  yet build the other four platforms.
 
 ## Measured 2026-11-28, before the freeze
 
@@ -98,4 +101,3 @@ The total policy and ABI version 2 are recorded above.
   [exact-64-128-experiment.md](exact-64-128-experiment.md).
 - Whether fixed-width profiles replace the spec's logical budget or sit
   beside it as another profile kind.
-- Whether the GitHub repository is public or private (none exists yet).

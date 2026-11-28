@@ -1,6 +1,6 @@
 # Exact(64) and Exact(128) packing experiment
 
-Measured 2026-11-28. The field layout is an experiment. It is still open for you to freeze, change, or reject. The specification files are unchanged. This profile sits beside the spec's logical bit budget as a separate versioned budget profile (spec section 3.1). Nothing here is a wire format or an Elm ABI.
+Measured 2026-11-28, before the layout decision. You later froze exact128-e8 as the default packed profile and kept exact128-e12 buildable beside it. Exact(64) is still unfrozen. The specification files are unchanged. These packed words sit beside the spec's logical bit budget as a separate versioned budget profile (spec section 3.1). The wire format is the phase-A canonical record, not the packed word ([phase-a-abi.md](phase-a-abi.md)).
 
 ## Encoding
 
@@ -110,10 +110,10 @@ Wasmtime's steady state is about 2× to 3× the native time on these operations,
 
 `./test` is a Nix check. On 2026-11-28 it passed: release tests of the static musl crate (including an `i128` rational oracle and the spec's small examples on every profile), `wasm-tools validate` on the `wasm32-unknown-unknown` module, Wasmtime `pdea_abi_version` returning 1, Wasmtime `pdea_selftest` returning 0, and a byte-for-byte match of `pdea digest` between the native binary and the wasip1 CLI. The native binary is statically linked and contains no Nix store path string. The smoke module is 43,473 bytes. The wasip1 CLI, which includes formatting and the benchmark harness, is 439,681 bytes.
 
-The smoke exports are `pdea_abi_version` and `pdea_selftest` only. They are a build check. The length-delimited ABI, saturation, and best-rational rounding are later work.
+At the time of this measurement the smoke exports were `pdea_abi_version` and `pdea_selftest` only, and `pdea_abi_version` returned 1. ABI version 2, saturation, and best-rational rounding landed afterward ([phase-a-abi.md](phase-a-abi.md)). The timings above belong to that earlier build.
 
 ## Reading for the open choice
 
 A 64-bit word holds a balanced fraction of about 7 decimal digits, or a one-sided integer of 45–46 bits, with a dyadic exponent to 63 (7-bit field) or 127 (8-bit field). A 128-bit word holds a balanced fraction of about 16 digits, or a one-sided integer past 100 bits. On this host the small operations stay near 90–160 ns natively and near 230–450 ns in Wasmtime either way. The width cost that shows up in the range does not show up as a stable time cost on these inputs.
 
-`exact128-e8` is the profile that matches the "128 bits, machine word, exponent still a byte" leaning and reaches `1/10^46`. `exact128-e12` is the one to prefer if iterated scaling by large powers of two matters more than two extra decimal places. Freezing either one, or a different split, is still your call.
+`exact128-e8` is the profile that matches the "128 bits, machine word, exponent still a byte" leaning and reaches `1/10^46`. You froze it as the default on 2026-11-28. `exact128-e12` stays buildable for a wider exponent at the cost of four payload bits. Exact(64) is still your call.

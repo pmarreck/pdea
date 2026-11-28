@@ -56,7 +56,29 @@ specification files themselves are kept as given.
   measure 64 against 128 before freezing it. The spec allows such a packed
   layout as a distinct, versioned budget profile (section 3.1).
 
-## Measured 2026-11-28, layout still open
+## Decided (2026-11-28)
+
+- **exact128-e8 is the default packed profile.** Freeze stands: a 128-bit
+  word, an 8-bit exponent (−128..=127), a 105-bit payload, one-sided
+  maximum 107 bits. MAX is (2^107 − 1) × 2^127. MIN is 2^−128 / (2^107 − 1).
+  Exact(64) stays unfrozen.
+- **exact128-e12 stays buildable.** Same word and length fields, a 12-bit
+  exponent (−2048..=2047), a 101-bit payload, one-sided maximum 103 bits.
+  The split is a compile-time choice lowered to constants. One WASM module
+  per profile, no runtime dispatch. A value is portable only between builds
+  of the same profile.
+- **Total policy for whichever 128-bit profile is built.** Above +MAX or
+  below −MAX saturates to ±MAX. A nonzero magnitude smaller than MIN
+  saturates to ±MIN with the same sign. An in-range miss becomes the
+  closest representable value. A tie takes the smaller reduced denominator
+  (the integer denominator after absorbing 2^e), then the value nearer
+  zero. The search domain is exactly the values that profile can represent.
+  Checked operations stay exact and return DoesNotFit. Constructors stay
+  checked.
+- **Phase-A ABI version 2** is the 40-byte canonical record, shared by both
+  profiles. The contract is [phase-a-abi.md](phase-a-abi.md).
+
+## Measured 2026-11-28, before the freeze
 
 Four candidate words were implemented and timed. The write-up is
 [exact-64-128-experiment.md](exact-64-128-experiment.md). Short version:
@@ -66,18 +88,14 @@ maximum 45 or 46 bits); a 128-bit word balances at about 16 digits
 operations landed near 90–160 ns natively and near 230–450 ns under
 Wasmtime 50, with no stable extra penalty for the 128-bit word on those
 inputs. `1/10^k` fits through k=19 in both 64-bit profiles and through
-k=46 in exact128-e8. Overflow in this experiment returns `DoesNotFit`.
-Saturation to ±MAX and ±MIN is still an open policy. The smoke WASM
-exports are a build check. The Elm ABI is still ahead.
+k=46 in exact128-e8. Overflow in that experiment returned `DoesNotFit`.
+The total policy and ABI version 2 are recorded above.
 
 ## Open questions for the owner
 
-- The exact packed layout per width: exponent width, how the
-  numerator/denominator split is encoded, and the resulting MAX and MIN.
-  One measured candidate is in
-  [exact-64-128-experiment.md](exact-64-128-experiment.md). Choosing it is still open.
+- The Exact(64) packed layout. exact128-e8 is frozen as the default, and
+  exact128-e12 remains a second build. The 64-bit candidates are in
+  [exact-64-128-experiment.md](exact-64-128-experiment.md).
 - Whether fixed-width profiles replace the spec's logical budget or sit
   beside it as another profile kind.
-- The default overflow policy for each profile (typed error, symbolic
-  Exceeded, or saturation).
 - Whether the GitHub repository is public or private (none exists yet).

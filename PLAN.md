@@ -26,7 +26,8 @@ The specification is in `docs/spec/`; owner decisions amending it are in `docs/p
 
 ## M3: WASM and cross-target conformance
 
-- [ ] WASM build with a versioned, length-delimited ABI; identical golden vectors natively and in a WASM runtime; measure module size, cold start and boundary overhead
+- [x] Phase-A WASM ABI version 2: 40-byte canonical records, checked and total arithmetic, and pdea_profile, with exact128-e8 as the default module and exact128-e12 built beside it (context: docs/plan_context/phase-a-abi.md; done 2026-11-28 02:11 EST; commit 3787fac)
+- [ ] Cold start and boundary overhead of the phase-A WASM module, and the spec's golden vectors run natively and in Wasmtime (context: docs/plan_context/phase-a-abi.md)
 
 ## Proofs
 

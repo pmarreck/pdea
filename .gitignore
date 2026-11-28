@@ -1,0 +1,10 @@
+# Agent briefs (symlinks to the shared brief) and inter-agent mail stay local
+AGENTS*.md
+CLAUDE*.md
+HANDOFF*
+inbox
+
+# Build output
+/target/
+result
+result-*

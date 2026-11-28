@@ -31,6 +31,9 @@ fn exercise<W: Word, const EXP: u32, const LEN: u32>() {
     expect::<W, EXP, LEN>(1, 5, false, 1, 5, 0);
     expect::<W, EXP, LEN>(3, 10, false, 3, 5, -1);
     expect::<W, EXP, LEN>(6, 40, false, 3, 5, -2);
+    expect::<W, EXP, LEN>(12, 40, false, 3, 5, -1);
+    expect::<W, EXP, LEN>(12, -40, true, 3, 5, -1);
+    expect::<W, EXP, LEN>(0, 7, false, 0, 1, 0);
     expect::<W, EXP, LEN>(1, 3, false, 1, 3, 0);
     expect::<W, EXP, LEN>(-8, 2, true, 1, 1, 2);
 
@@ -166,6 +169,26 @@ fn profile_names_and_field_widths() {
         (w12.payload_bits, w12.exp_min, w12.exp_max, w12.max_component_bits, w12.balanced_component_bits),
         (101, -2048, 2047, 103, 52)
     );
+}
+
+#[test]
+fn signed_minimum_and_a_wide_odd_ratio() {
+    // i128::MIN / -1 is +2^127. The 7-bit exponent stops at 63.
+    assert_eq!(Exact64E7::from_ratio_i128(i128::MIN, -1), Err(Error::DoesNotFit));
+    let as_e8 = Exact64E8::from_ratio_i128(i128::MIN, -1).unwrap().parts().unwrap();
+    assert_eq!(as_e8, Parts { negative: false, n: 1, d: 1, e: 127 });
+    assert_eq!(Exact128E8::from_ratio_i128(i128::MIN, -1).unwrap().parts().unwrap(), as_e8);
+    assert_eq!(Exact128E12::from_ratio_i128(i128::MIN, -1).unwrap().parts().unwrap(), as_e8);
+
+    // (2^32+1)/(2^32-1) is already canonical. Both components are 33 bits,
+    // which is past a 64-bit payload and inside a 128-bit payload.
+    let n = (1u128 << 32) + 1;
+    let d = (1u128 << 32) - 1;
+    assert_eq!(Exact64E7::try_from_parts(false, n, d, 0), Err(Error::DoesNotFit));
+    assert_eq!(Exact64E8::try_from_parts(false, n, d, 0), Err(Error::DoesNotFit));
+    let wide = Exact128E8::try_from_parts(false, n, d, 0).unwrap().parts().unwrap();
+    assert_eq!(wide, Parts { negative: false, n, d, e: 0 });
+    assert_eq!(Exact128E12::try_from_parts(false, n, d, 0).unwrap().parts().unwrap(), wide);
 }
 
 fn parse_decimal(bytes: &[u8]) -> Nat {

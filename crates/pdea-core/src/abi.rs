@@ -133,6 +133,7 @@ fn put_record(scratch: &mut [u8], at: usize, record: &[u8; RECORD_LEN]) {
     scratch[at..at + RECORD_LEN].copy_from_slice(record);
 }
 
+#[inline(never)]
 fn from_decimal(scratch: &mut [u8], len: i32, limits: Limits) -> Result<i32, Error> {
     if len < 0 || len > TEXT_CAP as i32 {
         return Err(Error::Invalid);
@@ -151,6 +152,9 @@ fn from_ratio(scratch: &[u8], limits: Limits) -> Result<Parts, Error> {
     parts::normalize_u128(negative, n, d, e, limits)
 }
 
+/// Kept out of [`call`]. Inlining every arm gave that function a 9584-byte
+/// Wasm frame, which `pdea_add` paid on the way in.
+#[inline(never)]
 fn arith(
     scratch: &mut [u8],
     limits: Limits,
@@ -163,6 +167,7 @@ fn arith(
     Ok(OK)
 }
 
+#[inline(never)]
 fn total_arith(
     scratch: &mut [u8],
     limits: Limits,
@@ -175,6 +180,7 @@ fn total_arith(
     Ok(if exact { OK } else { ERR_INEXACT })
 }
 
+#[inline(never)]
 fn compare(scratch: &mut [u8]) -> Result<i32, Error> {
     let a = decode_canonical(&scratch[OFF_A..OFF_A + RECORD_LEN])?;
     let b = decode_canonical(&scratch[OFF_B..OFF_B + RECORD_LEN])?;
@@ -188,6 +194,7 @@ fn compare(scratch: &mut [u8]) -> Result<i32, Error> {
     Ok(OK)
 }
 
+#[inline(never)]
 fn to_string(scratch: &mut [u8]) -> Result<i32, Error> {
     let parts = decode_canonical(&scratch[OFF_A..OFF_A + RECORD_LEN])?;
     let n = decimal::write_exact(parts, &mut scratch[OFF_TEXT..OFF_TEXT + TEXT_CAP])?;
@@ -195,6 +202,7 @@ fn to_string(scratch: &mut [u8]) -> Result<i32, Error> {
     i32::try_from(n).map_err(|_| Error::ScratchExceeded)
 }
 
+#[inline(never)]
 fn from_binary64(scratch: &mut [u8], limits: Limits) -> Result<i32, Error> {
     let mut raw = [0u8; 8];
     raw.copy_from_slice(&scratch[OFF_A..OFF_A + 8]);
@@ -203,6 +211,7 @@ fn from_binary64(scratch: &mut [u8], limits: Limits) -> Result<i32, Error> {
     Ok(OK)
 }
 
+#[inline(never)]
 fn to_binary64(scratch: &mut [u8]) -> Result<i32, Error> {
     let parts = decode_canonical(&scratch[OFF_A..OFF_A + RECORD_LEN])?;
     let bits = binary64::to_bits(parts)?;
@@ -211,6 +220,7 @@ fn to_binary64(scratch: &mut [u8]) -> Result<i32, Error> {
     Ok(OK)
 }
 
+#[inline(never)]
 fn from_ratio_out(scratch: &mut [u8], limits: Limits) -> Result<i32, Error> {
     let parts = from_ratio(scratch, limits)?;
     write_record(&mut scratch[OFF_OUT..OFF_OUT + RECORD_LEN], &parts);

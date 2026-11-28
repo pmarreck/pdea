@@ -13,6 +13,9 @@ use core::cmp::Ordering;
 /// bits for a fully shifted sum of two maximum components.
 const LIMBS: usize = 72;
 
+#[path = "nat_div.rs"]
+mod div;
+
 #[derive(Clone, Copy)]
 pub struct Nat {
     len: u8,
@@ -247,6 +250,7 @@ impl Nat {
         Some(out)
     }
 
+    #[cfg(test)]
     fn bit(self, index: u32) -> bool {
         let limb = (index / 64) as usize;
         if limb >= self.len as usize {
@@ -255,6 +259,7 @@ impl Nat {
         (self.limb[limb] >> (index % 64)) & 1 == 1
     }
 
+    #[cfg(test)]
     fn set_bit(&mut self, index: u32) -> bool {
         let limb = (index / 64) as usize;
         if limb >= LIMBS {
@@ -268,31 +273,7 @@ impl Nat {
     }
 
     pub fn div_rem(self, divisor: &Self) -> Option<(Self, Self)> {
-        if divisor.is_zero() {
-            return None;
-        }
-        if self.cmp_nat(divisor) == Ordering::Less {
-            return Some((Self::zero(), self));
-        }
-        let mut quot = Self::zero();
-        let mut rem = Self::zero();
-        let bits = self.bit_len();
-        for i in (0..bits).rev() {
-            rem = rem.shl(1)?;
-            if self.bit(i) {
-                rem.limb[0] |= 1;
-                if rem.len == 0 {
-                    rem.len = 1;
-                }
-            }
-            if rem.cmp_nat(divisor) != Ordering::Less {
-                rem = rem.sub(divisor)?;
-                if !quot.set_bit(i) {
-                    return None;
-                }
-            }
-        }
-        Some((quot, rem))
+        div::div_rem(self, divisor)
     }
 
     pub fn div_exact(self, divisor: &Self) -> Option<Self> {

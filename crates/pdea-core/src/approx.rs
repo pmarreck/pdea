@@ -85,6 +85,12 @@ fn emit_quotient(
     }
     let mut lo = one;
     let mut hi = *quot;
+    // A partial quotient can be thousands of bits. No fitting m exceeds the
+    // component cap, and searching past it walks a Nat that cannot win.
+    let cap = component_cap(limits);
+    if hi.cmp_nat(&cap) == core::cmp::Ordering::Greater {
+        hi = cap;
+    }
     if !fits_semi(&hi, h_prev, k_prev, limits) {
         loop {
             let next = lo.add(&one).ok_or(Error::ScratchExceeded)?;
@@ -288,6 +294,15 @@ fn at(n0: Nat, d0: Nat, step_n: Nat, step_d: Nat, k: &Nat) -> Result<(Nat, Nat),
         .add(&k.mul(&step_d).ok_or(Error::ScratchExceeded)?)
         .ok_or(Error::ScratchExceeded)?;
     Ok((n, d))
+}
+
+fn component_cap(limits: Limits) -> Nat {
+    let bits = limits.payload_bits.saturating_add(2);
+    if bits >= 128 {
+        Nat::from_u128(u128::MAX)
+    } else {
+        Nat::from_u128((1u128 << bits) - 1)
+    }
 }
 
 fn fits(n: &Nat, d: &Nat, limits: Limits) -> bool {

@@ -7,6 +7,9 @@
 use crate::nat::Nat;
 use core::cmp::Ordering;
 
+#[path = "parts_small.rs"]
+mod small;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     DivisionByZero,
@@ -83,6 +86,16 @@ pub fn add(a: &Parts, b: &Parts, limits: Limits) -> Result<Parts, Error> {
     if b.is_zero() {
         return Ok(*a);
     }
+    if let Some(done) = small::try_add(a, b, limits) {
+        return done;
+    }
+    add_large(a, b, limits)
+}
+
+/// The limb buffer stays out of the small-add frame. Inlining it gave
+/// `parts::add` a 9216-byte Wasm stack on every call.
+#[inline(never)]
+fn add_large(a: &Parts, b: &Parts, limits: Limits) -> Result<Parts, Error> {
     let e = a.e.min(b.e);
     let shift_a = exp_delta(a.e, e)?;
     let shift_b = exp_delta(b.e, e)?;
@@ -107,6 +120,14 @@ pub fn mul(a: &Parts, b: &Parts, limits: Limits) -> Result<Parts, Error> {
     if a.is_zero() || b.is_zero() {
         return Ok(Parts::ZERO);
     }
+    if let Some(done) = small::try_mul(a, b, limits) {
+        return done;
+    }
+    mul_large(a, b, limits)
+}
+
+#[inline(never)]
+fn mul_large(a: &Parts, b: &Parts, limits: Limits) -> Result<Parts, Error> {
     let g1 = gcd_u128(a.n, b.d);
     let g2 = gcd_u128(b.n, a.d);
     let negative = a.negative ^ b.negative;
@@ -123,6 +144,14 @@ pub fn div(a: &Parts, b: &Parts, limits: Limits) -> Result<Parts, Error> {
     if a.is_zero() {
         return Ok(Parts::ZERO);
     }
+    if let Some(done) = small::try_div(a, b, limits) {
+        return done;
+    }
+    div_large(a, b, limits)
+}
+
+#[inline(never)]
+fn div_large(a: &Parts, b: &Parts, limits: Limits) -> Result<Parts, Error> {
     let g1 = gcd_u128(a.n, b.n);
     let g2 = gcd_u128(a.d, b.d);
     let negative = a.negative ^ b.negative;
@@ -152,6 +181,14 @@ pub fn cmp_mag(a: &Parts, b: &Parts) -> Result<Ordering, Error> {
     if b.is_zero() {
         return Ok(Ordering::Greater);
     }
+    if let Some(done) = small::try_cmp_mag(a, b) {
+        return done;
+    }
+    cmp_mag_large(a, b)
+}
+
+#[inline(never)]
+fn cmp_mag_large(a: &Parts, b: &Parts) -> Result<Ordering, Error> {
     let e = a.e.min(b.e);
     let shift_a = exp_delta(a.e, e)?;
     let shift_b = exp_delta(b.e, e)?;
@@ -159,6 +196,20 @@ pub fn cmp_mag(a: &Parts, b: &Parts) -> Result<Ordering, Error> {
 }
 
 pub fn normalize_u128(
+    negative: bool,
+    n: u128,
+    d: u128,
+    e: i32,
+    limits: Limits,
+) -> Result<Parts, Error> {
+    if let (Ok(n64), Ok(d64)) = (u64::try_from(n), u64::try_from(d)) {
+        return small::normalize_u64(negative, n64, d64, e, limits);
+    }
+    normalize_u128_wide(negative, n, d, e, limits)
+}
+
+#[inline(never)]
+pub(super) fn normalize_u128_wide(
     negative: bool,
     mut n: u128,
     mut d: u128,
@@ -180,12 +231,20 @@ pub fn normalize_u128(
         .and_then(|e| e.checked_sub(zeros_d as i32))
         .ok_or(Error::DoesNotFit)?;
     let g = gcd_u128(n, d);
-    n /= g;
-    d /= g;
+    if g != 1 {
+        n /= g;
+        d /= g;
+    }
     accept(negative, n, d, e, limits)
 }
 
-fn accept(negative: bool, n: u128, d: u128, e: i32, limits: Limits) -> Result<Parts, Error> {
+pub(super) fn accept(
+    negative: bool,
+    n: u128,
+    d: u128,
+    e: i32,
+    limits: Limits,
+) -> Result<Parts, Error> {
     if n == 0 {
         return Ok(Parts::ZERO);
     }
@@ -214,6 +273,7 @@ fn try_add_narrow(
     Some(normalize_u128(negative, n, d, e, limits))
 }
 
+#[inline(never)]
 fn add_wide(
     a: &Parts,
     b: &Parts,
@@ -328,6 +388,7 @@ fn mul_shl(a: u128, b: u128, shift: u32) -> Option<u128> {
     Some(prod << shift)
 }
 
+#[inline(never)]
 fn mul_shl_nat(a: u128, b: u128, shift: u32) -> Result<Nat, Error> {
     Nat::from_u128(a)
         .mul(&Nat::from_u128(b))
@@ -352,7 +413,7 @@ fn cmp_shifted(
     Ok(left.cmp_nat(&right))
 }
 
-fn exp_delta(high: i32, low: i32) -> Result<u32, Error> {
+pub(super) fn exp_delta(high: i32, low: i32) -> Result<u32, Error> {
     let delta = i64::from(high) - i64::from(low);
     u32::try_from(delta).map_err(|_| Error::Invalid)
 }
@@ -367,13 +428,24 @@ fn abs_i128(v: i128) -> u128 {
     }
 }
 
-pub fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+pub fn gcd_u128(a: u128, b: u128) -> u128 {
     if a == 0 {
         return b;
     }
     if b == 0 {
         return a;
     }
+    if a == 1 || b == 1 {
+        return 1;
+    }
+    if let (Ok(a64), Ok(b64)) = (u64::try_from(a), u64::try_from(b)) {
+        return u128::from(small::gcd_u64(a64, b64));
+    }
+    gcd_u128_wide(a, b)
+}
+
+#[inline(never)]
+fn gcd_u128_wide(mut a: u128, mut b: u128) -> u128 {
     let shift = (a | b).trailing_zeros();
     a >>= a.trailing_zeros();
     loop {
@@ -390,79 +462,5 @@ pub fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn wide_limits() -> Limits {
-        Limits {
-            exp_min: -2048,
-            exp_max: 2047,
-            payload_bits: 101,
-        }
-    }
-
-    #[test]
-    fn known_rationals_and_the_wide_sum_that_does_not_fit() {
-        let limits = wide_limits();
-        let tenth = from_i128_ratio(1, 10, limits).unwrap();
-        assert_eq!(
-            tenth,
-            Parts {
-                negative: false,
-                n: 1,
-                d: 5,
-                e: -1
-            }
-        );
-        let sum = add(&tenth, &from_i128_ratio(1, 5, limits).unwrap(), limits).unwrap();
-        assert_eq!(
-            sum,
-            Parts {
-                negative: false,
-                n: 3,
-                d: 5,
-                e: -1
-            }
-        );
-        let huge = Parts {
-            negative: false,
-            n: 1,
-            d: 1,
-            e: 200,
-        };
-        let one = from_i128(1, limits).unwrap();
-        assert_eq!(add(&huge, &one, limits), Err(Error::DoesNotFit));
-        let doubled = add(&huge, &huge, limits).unwrap();
-        assert_eq!(
-            doubled,
-            Parts {
-                negative: false,
-                n: 1,
-                d: 1,
-                e: 201
-            }
-        );
-    }
-
-    #[test]
-    fn cancellation_of_a_shared_large_denominator() {
-        let limits = wide_limits();
-        let p = (1u128 << 70) + 1;
-        let low = Parts {
-            negative: false,
-            n: 1,
-            d: p,
-            e: 0,
-        };
-        let high = Parts {
-            negative: false,
-            n: 1,
-            d: p,
-            e: 70,
-        };
-        assert_eq!(
-            add(&low, &high, limits).unwrap(),
-            from_i128(1, limits).unwrap()
-        );
-    }
-}
+#[path = "parts_tests.rs"]
+mod tests;

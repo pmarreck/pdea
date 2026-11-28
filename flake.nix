@@ -22,6 +22,7 @@
             pkgs.cargo
             pkgs.lld
             pkgs.wasm-tools
+            pkgs.binaryen
           ];
           dontStrip = true;
           buildPhase = ''
@@ -31,6 +32,10 @@
             export CARGO_NET_OFFLINE=true
             export RUSTFLAGS="${wasmLdFlags pkgs}"
             cargo build --offline --locked --release --target wasm32-unknown-unknown -p pdea-wasm ${cargoFlags}
+            # binaryen -O3. On the ABI add path this was about 17% smaller and
+            # a few percent faster, and the harness still passed.
+            wasm-opt -O3 -o "$TMPDIR/pdea.opt.wasm" target/wasm32-unknown-unknown/release/pdea.wasm
+            mv "$TMPDIR/pdea.opt.wasm" target/wasm32-unknown-unknown/release/pdea.wasm
             wasm-tools validate target/wasm32-unknown-unknown/release/pdea.wasm
             runHook postBuild
           '';

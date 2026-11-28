@@ -3,9 +3,9 @@
 //! A result outside ±MAX saturates. A nonzero result inside ±MIN saturates
 //! to ±MIN. An in-range result that does not fit becomes the closest
 //! representable value. Ties take the smaller reduced denominator, then the
-//! value nearer zero. The search is the continued-fraction intermediates at
-//! every legal exponent, and it stops once the smallest value at the next
-//! exponent is already strictly farther than the best candidate.
+//! value nearer zero. The search starts near the target's magnitude and
+//! walks both directions. A direction stops once every remaining value on
+//! that side is strictly farther than the best candidate.
 
 use crate::nat::Nat;
 use crate::parts::{self, Error, Limits, Parts, Reduced};
@@ -188,18 +188,26 @@ fn approximate(reduced: Reduced, limits: Limits) -> Result<Parts, Error> {
         });
     }
     let mut best: Option<Parts> = None;
-    let mut e = limits.exp_min;
-    loop {
+    let mut e = exponent_near(&reduced, limits);
+    search_exponent(&reduced, e, limits, &mut best)?;
+    let mut up = e;
+    while up < limits.exp_max {
+        up += 1;
         if let Some(best_parts) = best {
-            if higher_exponents_are_worse(&reduced, e, best_parts, limits)? {
+            if higher_exponents_are_worse(&reduced, up, best_parts, limits)? {
+                break;
+            }
+        }
+        search_exponent(&reduced, up, limits, &mut best)?;
+    }
+    while e > limits.exp_min {
+        e -= 1;
+        if let Some(best_parts) = best {
+            if lower_exponents_are_worse(&reduced, e, best_parts, limits)? {
                 break;
             }
         }
         search_exponent(&reduced, e, limits, &mut best)?;
-        if e == limits.exp_max {
-            break;
-        }
-        e += 1;
     }
     let mut parts = best.ok_or(Error::ScratchExceeded)?;
     parts.negative = reduced.negative;
@@ -360,6 +368,45 @@ fn cmp_shl(value: Nat, bits: i64, other: Nat) -> core::cmp::Ordering {
     match value.shl(bits) {
         Some(shifted) => shifted.cmp_nat(&other),
         None => core::cmp::Ordering::Greater,
+    }
+}
+
+fn exponent_near(reduced: &Reduced, limits: Limits) -> i32 {
+    let mag =
+        i64::from(reduced.e) + i64::from(reduced.n.bit_len()) - i64::from(reduced.d.bit_len());
+    let clamped = mag.clamp(i64::from(limits.exp_min), i64::from(limits.exp_max));
+    clamped as i32
+}
+
+fn lower_exponents_are_worse(
+    target: &Reduced,
+    e: i32,
+    best: Parts,
+    limits: Limits,
+) -> Result<bool, Error> {
+    let max_odd = max_component(limits);
+    let below = cmp_terms(
+        &Nat::from_u128(max_odd),
+        &Nat::from_u64(1),
+        e,
+        &target.n,
+        &target.d,
+        target.e,
+    );
+    if below != Ok(core::cmp::Ordering::Less) {
+        return Ok(false);
+    }
+    let pmax = Parts {
+        negative: false,
+        n: max_odd,
+        d: 1,
+        e,
+    };
+    match error_cmp(target, pmax, best) {
+        Ok(core::cmp::Ordering::Greater) => Ok(true),
+        Ok(_) => Ok(false),
+        Err(Error::ScratchExceeded) => Ok(false),
+        Err(err) => Err(err),
     }
 }
 

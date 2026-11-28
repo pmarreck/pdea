@@ -239,6 +239,82 @@ fn rounded_div(a: &Parts, b: &Parts, limits: Limits) -> Parts {
     got
 }
 
+fn limits_of(layout: crate::Layout) -> Limits {
+    Limits {
+        exp_min: layout.exp_min,
+        exp_max: layout.exp_max,
+        payload_bits: layout.payload_bits,
+    }
+}
+
+fn must_parts(negative: bool, n: u128, d: u128, e: i32, limits: Limits) -> Parts {
+    parts::normalize_u128(negative, n, d, e, limits).expect("case is canonical")
+}
+
+fn assert_total(
+    op: fn(&Parts, &Parts, Limits) -> Result<(Parts, bool), Error>,
+    a: Parts,
+    b: Parts,
+    limits: Limits,
+    negative: bool,
+    n: u128,
+    d: u128,
+    e: i32,
+) {
+    let (got, exact) = op(&a, &b, limits).unwrap();
+    assert!(!exact);
+    assert_eq!((got.negative, got.n, got.d, got.e), (negative, n, d, e));
+}
+
+/// Records captured from the full exponent scan, then locked so a shorter
+/// search cannot drift. These are the totals the Elm bridge timed.
+#[test]
+fn elm_reported_totals_round_to_the_captured_records() {
+    let e8 = limits_of(Exact128E8::layout());
+    let e12 = limits_of(Exact128E12::layout());
+    let min12 = canonical(1, max_component(e12), e12.exp_min, e12);
+    let a = must_parts(false, 977483609, 3861540458357609, -70, e12);
+    let b = must_parts(true, 693, 1, 0, e12);
+    let c = must_parts(false, 3, 1, 2038, e12);
+    let d = must_parts(true, 67108863, 67108865, 7, e12);
+    let f = must_parts(true, 4619, 12451, -35, e12);
+    let g = must_parts(false, 5577, 79122919649845, -3, e12);
+    let h = must_parts(false, 253241341621, 11488531218339, 0, e12);
+    assert_total(
+        sub,
+        a,
+        b,
+        e8,
+        false,
+        54905116622385185952325957582865,
+        1,
+        -96,
+    );
+    assert_total(add, a, b, e8, true, 4243, 60635839384564138601985386233, 93);
+    assert_total(
+        sub,
+        a,
+        b,
+        e12,
+        false,
+        109,
+        199385159343256861130073087137,
+        100,
+    );
+    assert_total(add, c, d, e12, false, 3, 1, 2038);
+    assert_total(sub, f, min12, e12, true, 4619, 12451, -35);
+    assert_total(
+        mul,
+        g,
+        h,
+        e12,
+        false,
+        6496644232361558364903445187647,
+        3,
+        -143,
+    );
+}
+
 fn closer_to_pow2(got: &Parts, other: &Parts, exp: i32) -> bool {
     let target = Reduced {
         negative: false,

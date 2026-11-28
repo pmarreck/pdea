@@ -1,0 +1,2 @@
+# The check builds the static musl CLI, both wasm profiles, and the WASI digest.
+checks.x86_64-linux.pdea

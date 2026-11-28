@@ -113,7 +113,8 @@ or 12, requires `pdea_selftest` 0, and runs
 `crates/pdea-wasm/abi-harness.wat` against each module with
 `wasmtime run --preload`. On the commit that added this contract the
 release modules were 109470 bytes (exact128-e8) and 109446 bytes
-(exact128-e12).
+(exact128-e12). After the total-underflow fix they were 116020 and
+115996 bytes.
 
 Cold start and the cost of a call across the kernel boundary are not
 measured yet. The spec's full golden-vector set is not this ABI.

@@ -4,10 +4,16 @@
 //! to ±MIN. An in-range result that does not fit becomes the closest
 //! representable value. Ties take the smaller reduced denominator, then the
 //! value nearer zero. The search is the continued-fraction intermediates at
-//! every legal exponent.
+//! every legal exponent, and it stops once the smallest value at the next
+//! exponent is already strictly farther than the best candidate.
 
 use crate::nat::Nat;
 use crate::parts::{self, Error, Limits, Parts, Reduced};
+
+#[path = "total_product.rs"]
+mod product;
+
+use product::{cmp_product, cmp_product_shifted};
 
 pub fn add(a: &Parts, b: &Parts, limits: Limits) -> Result<(Parts, bool), Error> {
     match parts::add(a, b, limits) {
@@ -184,6 +190,11 @@ fn approximate(reduced: Reduced, limits: Limits) -> Result<Parts, Error> {
     let mut best: Option<Parts> = None;
     let mut e = limits.exp_min;
     loop {
+        if let Some(best_parts) = best {
+            if higher_exponents_are_worse(&reduced, e, best_parts, limits)? {
+                break;
+            }
+        }
         search_exponent(&reduced, e, limits, &mut best)?;
         if e == limits.exp_max {
             break;
@@ -253,26 +264,26 @@ fn consider(
 fn prefer(target: &Reduced, new: Parts, old: Parts) -> Result<bool, Error> {
     let (cross_new, den_new) = cross(target, new)?;
     let (cross_old, den_old) = cross(target, old)?;
-    let left = cross_new.mul(&den_old).ok_or(Error::ScratchExceeded)?;
-    let right = cross_old.mul(&den_new).ok_or(Error::ScratchExceeded)?;
-    Ok(match left.cmp_nat(&right) {
-        core::cmp::Ordering::Less => true,
-        core::cmp::Ordering::Greater => false,
-        core::cmp::Ordering::Equal => match den_new.cmp_nat(&den_old) {
+    Ok(
+        match cmp_product(&cross_new, &den_old, &cross_old, &den_new) {
             core::cmp::Ordering::Less => true,
             core::cmp::Ordering::Greater => false,
-            core::cmp::Ordering::Equal => {
-                cmp_terms(
-                    &Nat::from_u128(new.n),
-                    &Nat::from_u128(new.d),
-                    new.e,
-                    &Nat::from_u128(old.n),
-                    &Nat::from_u128(old.d),
-                    old.e,
-                )? == core::cmp::Ordering::Less
-            }
+            core::cmp::Ordering::Equal => match den_new.cmp_nat(&den_old) {
+                core::cmp::Ordering::Less => true,
+                core::cmp::Ordering::Greater => false,
+                core::cmp::Ordering::Equal => {
+                    cmp_terms(
+                        &Nat::from_u128(new.n),
+                        &Nat::from_u128(new.d),
+                        new.e,
+                        &Nat::from_u128(old.n),
+                        &Nat::from_u128(old.d),
+                        old.e,
+                    )? == core::cmp::Ordering::Less
+                }
+            },
         },
-    })
+    )
 }
 
 /// `|target - candidate| = cross / (target_den * den)`, and `den` is the
@@ -317,19 +328,77 @@ fn cmp_terms(
     bd: &Nat,
     be: i32,
 ) -> Result<core::cmp::Ordering, Error> {
-    let mut left = n.mul(bd).ok_or(Error::ScratchExceeded)?;
-    let mut right = bn.mul(d).ok_or(Error::ScratchExceeded)?;
     let delta = i64::from(e) - i64::from(be);
+    let Some(left) = n.mul(bd) else {
+        return Ok(cmp_product_shifted(n, bd, delta, bn, d));
+    };
+    let Some(right) = bn.mul(d) else {
+        return Ok(cmp_product_shifted(n, bd, delta, bn, d));
+    };
     if delta > 0 {
-        left = left
-            .shl(u32::try_from(delta).map_err(|_| Error::ScratchExceeded)?)
-            .ok_or(Error::ScratchExceeded)?;
+        Ok(cmp_shl(left, delta, right))
     } else if delta < 0 {
-        right = right
-            .shl(u32::try_from(-delta).map_err(|_| Error::ScratchExceeded)?)
-            .ok_or(Error::ScratchExceeded)?;
+        Ok(cmp_shl(right, -delta, left).reverse())
+    } else {
+        Ok(left.cmp_nat(&right))
     }
-    Ok(left.cmp_nat(&right))
+}
+
+/// `(value << bits)` compared with `other`. A shift the buffer cannot hold is
+/// larger than every stored natural: the buffer is every smaller magnitude.
+fn cmp_shl(value: Nat, bits: i64, other: Nat) -> core::cmp::Ordering {
+    if value.is_zero() {
+        return if other.is_zero() {
+            core::cmp::Ordering::Equal
+        } else {
+            core::cmp::Ordering::Less
+        };
+    }
+    let Ok(bits) = u32::try_from(bits) else {
+        return core::cmp::Ordering::Greater;
+    };
+    match value.shl(bits) {
+        Some(shifted) => shifted.cmp_nat(&other),
+        None => core::cmp::Ordering::Greater,
+    }
+}
+
+fn higher_exponents_are_worse(
+    target: &Reduced,
+    e: i32,
+    best: Parts,
+    limits: Limits,
+) -> Result<bool, Error> {
+    let pmin_d = max_component(limits);
+    let above = cmp_terms(
+        &Nat::from_u64(1),
+        &Nat::from_u128(pmin_d),
+        e,
+        &target.n,
+        &target.d,
+        target.e,
+    );
+    if above != Ok(core::cmp::Ordering::Greater) {
+        return Ok(false);
+    }
+    let pmin = Parts {
+        negative: false,
+        n: 1,
+        d: pmin_d,
+        e,
+    };
+    match error_cmp(target, pmin, best) {
+        Ok(core::cmp::Ordering::Greater) => Ok(true),
+        Ok(_) => Ok(false),
+        Err(Error::ScratchExceeded) => Ok(false),
+        Err(err) => Err(err),
+    }
+}
+
+fn error_cmp(target: &Reduced, a: Parts, b: Parts) -> Result<core::cmp::Ordering, Error> {
+    let (cross_a, den_a) = cross(target, a)?;
+    let (cross_b, den_b) = cross(target, b)?;
+    Ok(cmp_product(&cross_a, &den_b, &cross_b, &den_a))
 }
 
 fn max_bits(limits: Limits) -> u32 {

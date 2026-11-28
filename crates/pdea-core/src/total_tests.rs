@@ -1,5 +1,5 @@
 use super::*;
-use crate::Exact128E8;
+use crate::{Exact128E12, Exact128E8};
 
 fn limits_of_128() -> Limits {
     let layout = Exact128E8::layout();
@@ -174,6 +174,69 @@ fn profile_edges_saturate_and_exact_ops_stay_exact() {
     assert!(!exact);
     let three = parts::normalize_u128(false, 3, 1, 126, limits).unwrap();
     assert!(closer_to_pow2(&squared, &three, 128));
+}
+
+#[test]
+fn wide_exponent_underflow_is_inexact_and_canonical() {
+    for layout in [Exact128E8::layout(), Exact128E12::layout()] {
+        let limits = Limits {
+            exp_min: layout.exp_min,
+            exp_max: layout.exp_max,
+            payload_bits: layout.payload_bits,
+        };
+        let min = canonical(1, max_component(limits), limits.exp_min, limits);
+        let max = canonical(max_component(limits), 1, limits.exp_max, limits);
+        assert_eq!(parts::mul(&min, &min, limits), Err(Error::DoesNotFit));
+        assert_eq!(rounded_mul(&min, &min, limits), min);
+
+        let mut negative_min = min;
+        negative_min.negative = true;
+        let mut got = rounded_mul(&negative_min, &min, limits);
+        assert!(got.negative);
+        got.negative = false;
+        assert_eq!(got, min);
+
+        assert_eq!(rounded_div(&min, &max, limits), min);
+        let lo = canonical(1, 1, limits.exp_min, limits);
+        let hi = canonical(1, 1, limits.exp_max, limits);
+        assert_eq!(rounded_mul(&lo, &lo, limits), min);
+        assert_eq!(rounded_div(&lo, &hi, limits), min);
+        let two = canonical(1, 1, 1, limits);
+        assert_eq!(rounded_div(&min, &two, limits), min);
+
+        // 2^(exp_min - 1), just below the lowest power of two, still above MIN.
+        // The closest pair is the tie between (2^(L-1) - 1) / (2^L - 1) at
+        // exp_min and 1 / (2^L - 1) one component-width higher. The smaller
+        // absorbed denominator wins, which is the second of those.
+        let bits = limits.payload_bits + 2;
+        let half = limits.exp_min / 2;
+        let low = canonical(1, 1, half, limits);
+        let lower = canonical(1, 1, half - 1, limits);
+        let expect = canonical(
+            1,
+            (1u128 << bits) - 1,
+            limits.exp_min + bits as i32 - 1,
+            limits,
+        );
+        assert_eq!(parts::mul(&low, &lower, limits), Err(Error::DoesNotFit));
+        assert_eq!(rounded_mul(&low, &lower, limits), expect);
+    }
+}
+
+fn canonical(n: u128, d: u128, e: i32, limits: Limits) -> Parts {
+    parts::normalize_u128(false, n, d, e, limits).unwrap()
+}
+
+fn rounded_mul(a: &Parts, b: &Parts, limits: Limits) -> Parts {
+    let (got, exact) = mul(a, b, limits).unwrap();
+    assert!(!exact);
+    got
+}
+
+fn rounded_div(a: &Parts, b: &Parts, limits: Limits) -> Parts {
+    let (got, exact) = div(a, b, limits).unwrap();
+    assert!(!exact);
+    got
 }
 
 fn closer_to_pow2(got: &Parts, other: &Parts, exp: i32) -> bool {
